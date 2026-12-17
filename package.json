@@ -37,7 +37,7 @@
     "test": "node --test test/*.test.mjs"
   },
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=22.15.0"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",

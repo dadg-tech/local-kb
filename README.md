@@ -51,7 +51,7 @@ Vault ──► SQLite FTS5 ──► L0 route ──► L1 search/read ──�
 
 ## Requirements
 
-- Node.js **>= 22.13** (uses the built-in `node:sqlite` module, available unflagged since 22.13)
+- Node.js **>= 22.15** (uses the built-in `node:sqlite` module with FTS5 support)
 - `git` on `PATH` for drift tracking and `kb add`
 - No database server, no daemon, no telemetry
 
