@@ -1,0 +1,23 @@
+version: 1
+vault_name: example-vault
+discovery:
+  roots: []
+  exclude_patterns:
+    - "**/.worktrees/**"
+    - "**/scratch/**"
+    - "**/node_modules/**"
+projects:
+  - slug: orders-api
+    name: Orders API
+    root_path: ~/projects/orders-api
+    remote: ""
+    cbm_project: orders-api
+    summary: Order intake and fulfilment API backed by Postgres and a Redis queue.
+    tags: [nodejs, postgres, api]
+  - slug: billing-worker
+    name: Billing Worker
+    root_path: ~/projects/billing-worker
+    remote: ""
+    cbm_project: billing-worker
+    summary: Asynchronous billing worker consuming order events from Redis.
+    tags: [nodejs, redis, worker]

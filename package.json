@@ -1,0 +1,46 @@
+{
+  "name": "local-kb",
+  "version": "0.1.0",
+  "description": "Local multi-repo context & knowledge base CLI, SQLite FTS5 index, and MCP stdio server",
+  "type": "module",
+  "license": "MIT",
+  "author": "Gleb / TaWerKa111",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TaWerKa111/local-kb.git"
+  },
+  "homepage": "https://github.com/TaWerKa111/local-kb#readme",
+  "bugs": {
+    "url": "https://github.com/TaWerKa111/local-kb/issues"
+  },
+  "keywords": [
+    "knowledge-base",
+    "mcp",
+    "model-context-protocol",
+    "sqlite",
+    "fts5",
+    "cli",
+    "context-engineering"
+  ],
+  "bin": {
+    "kb": "./bin/kb.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "skills",
+    "examples",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "sqlite-vec": "^0.1.9"
+  }
+}

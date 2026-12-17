@@ -1,0 +1,12 @@
+node_modules/
+.DS_Store
+*.log
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.cache/
+coverage/
+.env
+.env.*
+!.env.example
+examples/vault/catalog.md
