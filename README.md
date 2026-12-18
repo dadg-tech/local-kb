@@ -2,6 +2,10 @@
 
 [![CI](https://github.com/dadg-tech/local-kb/actions/workflows/ci.yml/badge.svg)](https://github.com/dadg-tech/local-kb/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Discussions](https://img.shields.io/badge/GitHub-Discussions-9cff48?style=flat-square&logo=github&logoColor=black)](https://github.com/dadg-tech/local-kb/discussions)
+[![Support via Tribute](https://img.shields.io/badge/Support-Tribute-22b8ff?style=flat-square&logo=telegram&logoColor=white)](https://web.tribute.tg/d/WNc)
+
+> **Free, local-first & open-source — plug it into your repos and use it!** Zero cloud lock-in, zero telemetry. Questions, workflows & ideas are welcome in [Discussions](https://github.com/dadg-tech/local-kb/discussions).
 
 **Local-first multi-repo knowledge base for coding agents: Markdown vault, SQLite FTS5 search, CLI, and MCP stdio server.**
 
@@ -60,7 +64,7 @@ Vault ──► SQLite FTS5 ──► L0 route ──► L1 search/read ──�
 Try the bundled example vault first — no setup needed:
 
 ```bash
-git clone https://github.com/TaWerKa111/local-kb.git
+git clone https://github.com/dadg-tech/local-kb.git
 cd local-kb
 npm ci
 
@@ -249,3 +253,11 @@ The suite runs on Node's built-in test runner with no network or model downloads
 ## License
 
 MIT © 2026 Gleb / TaWerKa111
+
+---
+
+## Support
+
+**local-kb** (and the whole `kb-*` suite) is free and open-source — please use it in your own projects and share feedback.
+
+If it saves you tokens and context headaches, you can support development via **[Tribute](https://web.tribute.tg/d/WNc)** ([open in Telegram](https://t.me/tribute/app?startapp=dWNc)) ☕
