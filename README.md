@@ -256,6 +256,17 @@ MIT © 2026 Gleb / TaWerKa111
 
 ---
 
+## More from DADG Labs
+
+- [LocalLLMBar](https://github.com/dadg-tech/LocalLLMBar) — Monitor and unload local LLMs on Apple Silicon
+- [MicPin (SteadyMic)](https://github.com/TaWerKa111/MicPin) — Keep your preferred mic selected when AirPods connect
+- [handy-ru-mlx](https://github.com/dadg-tech/handy-ru-mlx) — Local Russian dictation on Apple Silicon
+- [sync-harnesses](https://github.com/dadg-tech/sync-harnesses) — Sync coding-agent rules and MCP configs
+- [Check-in MCP](https://github.com/dadg-tech/checkin-mcp) — Read-only MCP access to your Check-in garage
+- [Корзина](https://github.com/dadg-tech/vkusvill-codex-marketplace) — Grocery lists and shopping comparisons in Codex
+
+[All DADG Labs projects](https://dadg-tech.github.io)
+
 ## Support
 
 **local-kb** (and the whole `kb-*` suite) is free and open-source — please use it in your own projects and share feedback.
