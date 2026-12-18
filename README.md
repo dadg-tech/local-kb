@@ -1,6 +1,6 @@
 # local-kb
 
-[![CI](https://github.com/TaWerKa111/local-kb/actions/workflows/ci.yml/badge.svg)](https://github.com/TaWerKa111/local-kb/actions/workflows/ci.yml)
+[![CI](https://github.com/dadg-tech/local-kb/actions/workflows/ci.yml/badge.svg)](https://github.com/dadg-tech/local-kb/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **Local-first multi-repo knowledge base for coding agents: Markdown vault, SQLite FTS5 search, CLI, and MCP stdio server.**
