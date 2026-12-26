@@ -1,3 +1,4 @@
+import {federatedSearch} from './federation.mjs';
 import {proposal} from './review.mjs';
 import {record,metrics} from './metrics.mjs';
 import {importEvidence} from './context.mjs';
@@ -198,6 +199,10 @@ export async function runCli(argv, io = {}) {
     cbmCacheDir: typeof flags['cbm-cache'] === 'string' ? flags['cbm-cache'] : undefined,
   });
 
+  if (cmd === 'federate') {
+    writeOut(JSON.stringify(federatedSearch(positionals[1],paths.cacheDir,positionals.slice(2).join(' '))));
+    return 0;
+  }
   if (cmd === 'proposal') {
     if (fs.statSync(positionals[1]).size>1048576) throw new Error('Proposal too large');
     writeOut(JSON.stringify(proposal(paths,JSON.parse(fs.readFileSync(positionals[1],'utf8')),flags.apply===true)));
