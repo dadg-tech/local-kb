@@ -12,7 +12,7 @@ function hash(text) {
   return createHash('sha256').update(text).digest('hex');
 }
 
-function pin(raw, pins) {
+function pin(raw, pins, project) {
   const newline = raw.includes('\r\n') ? '\r\n' : '\n';
   const header = raw.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
   if (!header) throw new Error('Missing frontmatter');
@@ -20,7 +20,18 @@ function pin(raw, pins) {
   const key = /^verified_commits:[^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*/gm;
   const matches = [...header[1].matchAll(key)];
   if (matches.length > 1) throw new Error('Duplicate verified_commits');
-  const next = matches.length ? header[1].replace(key, () => block) : header[1] + newline + block;
+  const next = matches.length ? header[1].replace(key, original => {
+    let found = false;
+    const edited = original.replace(/^([ \t]+)([\w.-]+)(:[ \t]*)(['"]?)[a-f0-9]{4,64}\4(?=[ \t]*(?:#.*)?$)/gim,
+      (line, indent, name, separator, quote) => {
+        if (name !== project) return line;
+        found = true;
+        return indent + name + separator + quote + pins[project] + quote;
+      });
+    if (found) return edited;
+    if (original.includes('#')) throw new Error('Cannot safely rewrite commented revision map');
+    return block;
+  }) : header[1] + newline + block;
   const updated = raw.replace(header[1], () => next);
   const roundtrip = parseNote(updated).verified_commits;
   if (Object.keys(roundtrip).length !== Object.keys(pins).length ||
@@ -69,7 +80,7 @@ export function reviewNote({vaultDir, cacheDir}, uri, flags, apply) {
     }
     const tmp = file + '.' + randomUUID() + '.tmp';
     try {
-      const next = pin(raw, {...note.verified_commits, [project]:head});
+      const next = pin(raw, {...note.verified_commits, [project]:head}, project);
       fs.writeFileSync(tmp, next, {flag:'wx', mode:fs.statSync(file).mode & 0o777});
       if (current().sha !== head || hash(fs.readFileSync(file)) !== review.hash) throw new Error('Stale review');
       fs.renameSync(tmp,file);

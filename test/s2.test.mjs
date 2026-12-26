@@ -46,7 +46,7 @@ test('review pins only one project and rejects stale note and HEAD', async t => 
   commit('z'.repeat(5000));
   fs.writeFileSync(dir+'/registry.yaml','projects:\n  - slug: app\n    root_path: '+dir+'\n');
   const file = dir+'/adr/x.md';
-  const raw = '---\nid: adr/x\nprojects: [app, other]\nverified_commits:\n  app: '+base+'\n  other: deadbeef\n---\nbody\n';
+  const raw = '---\nid: adr/x\nprojects: [app, other]\nverified_commits:\n  app: '+base+'\n  other: deadbeef # unrelated review\n---\nbody\n';
   fs.writeFileSync(file,raw);
   async function run(review) {
     let output = '';
@@ -68,5 +68,6 @@ test('review pins only one project and rejects stale note and HEAD', async t => 
   assert.equal((await run(await run())).applied,true);
   const saved = fs.readFileSync(file,'utf8');
   assert.deepEqual(parseNote(saved).verified_commits,{app:head,other:'deadbeef'});
+  assert.ok(saved.includes('other: deadbeef # unrelated review'));
   assert.ok(saved.endsWith('edited\n'));
 });
