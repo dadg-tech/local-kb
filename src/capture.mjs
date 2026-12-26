@@ -5,7 +5,7 @@ import { indexSingleFile, openIndex } from './index.mjs';
 import { lintNote } from './noprose.mjs';
 import { KIND_TO_DIR, slugifyHeading } from './parser.mjs';
 import { loadRegistry } from './registry.mjs';
-import { serializeFrontmatter } from './yaml.mjs';
+import { parseFrontmatter, serializeFrontmatter } from './yaml.mjs';
 
 const VALID_KINDS = new Set(['project', 'contract', 'adr', 'gotcha']);
 
@@ -132,6 +132,12 @@ export function captureNote(vaultDir, cacheDir, input = {}) {
       verified_at,
     };
 
+    const previous = input.update && fs.existsSync(absPath)
+      ? parseFrontmatter(fs.readFileSync(absPath, 'utf8')).data : {};
+    for (const key of ['claim_id', 'scope', 'owner']) {
+      const value = String(input[key] ?? previous[key] ?? '').trim();
+      if (value) frontmatter[key] = value;
+    }
     if (cue) {
       frontmatter.cue = cue;
     }

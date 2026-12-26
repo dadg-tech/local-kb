@@ -3,6 +3,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { expandHome } from './config.mjs';
 import { globToRegExp } from './registry.mjs';
+import { matchGlob as matchV1, validateRule } from './path-v1.mjs';
 
 const headCache = new Map();
 const diffCache = new Map();
@@ -17,7 +18,7 @@ function runGit(rootPath, args, timeoutMs = 2000) {
     encoding: 'utf8',
     timeout: timeoutMs,
     stdio: ['ignore', 'pipe', 'pipe'],
-  }).trim();
+  }).replace(/\n$/, '');
 }
 
 export function getRepoHead(rootPath, { ttlMs = 5000 } = {}) {
@@ -103,10 +104,12 @@ function getDiffSince(rootPath, verifiedSha, headSha, ttlMs = 5000) {
 
   let value;
   try {
-    const countStr = runGit(rootPath, ['rev-list', '--count', `${verifiedSha}..HEAD`]);
-    const commitsBehind = Number.parseInt(countStr, 10) || 0;
-    const diffOut = runGit(rootPath, ['diff', '--name-only', `${verifiedSha}..HEAD`]);
-    const changedFiles = diffOut ? diffOut.split('\n').map((s) => s.trim()).filter(Boolean) : [];
+    if (!/^[0-9a-f]{4,64}$/i.test(verifiedSha)) throw new Error('Invalid commit');
+    const commit = runGit(rootPath, ['rev-parse', '--verify', '--end-of-options', verifiedSha + '^{commit}']);
+    const range = commit + '..' + headSha;
+    const commitsBehind = Number(runGit(rootPath, ['rev-list', '--count', range, '--']));
+    const diffOut = runGit(rootPath, ['diff', '--no-renames', '--name-only', '-z', range, '--']);
+    const changedFiles = diffOut.split('\0').filter(Boolean);
     value = { ok: true, commitsBehind, changedFiles };
   } catch {
     value = { ok: false, commitsBehind: 0, changedFiles: [], unknownCommit: true };
@@ -130,7 +133,7 @@ export function buildRepoHeadsMap(registry, { ttlMs = 5000 } = {}) {
   return map;
 }
 
-export function computeFreshness(docMeta, repoHeads = {}, { ttlMs = 5000 } = {}) {
+export function computeFreshness(docMeta, repoHeads = {}, { ttlMs = 5000, pathRules = process.env.KB_PATH_RULES ?? 'legacy' } = {}) {
   const verifiedCommits = docMeta?.verified_commits || {};
   const watchedPaths = docMeta?.watched_paths || {};
   const entries = Object.entries(verifiedCommits).filter(([, sha]) => Boolean(sha));
@@ -165,12 +168,15 @@ export function computeFreshness(docMeta, repoHeads = {}, { ttlMs = 5000 } = {})
     const headShort = repo.shortSha || headSha.slice(0, 8);
     const verifiedShort = verifiedSha.slice(0, 8);
 
-    if (
-      headSha === verifiedSha ||
-      headSha.startsWith(verifiedSha) ||
-      verifiedSha.startsWith(headSha) ||
-      headShort === verifiedShort
-    ) {
+    const patterns = Array.isArray(watchedPaths[projectSlug]) ? watchedPaths[projectSlug] : [];
+    const error = pathRules === 'v1' ? patterns.map(validateRule).find(Boolean)
+      : pathRules === 'legacy' ? null : 'unsupported_version';
+    if (error) {
+      hasDrifted = true;
+      details.push({ project: projectSlug, status: 'drifted', error, touched: [] });
+      continue;
+    }
+    if (headSha === verifiedSha || (repo.shortSha === verifiedSha && headSha.startsWith(verifiedSha))) {
       details.push({
         project: projectSlug,
         status: 'fresh',
@@ -195,10 +201,9 @@ export function computeFreshness(docMeta, repoHeads = {}, { ttlMs = 5000 } = {})
       continue;
     }
 
-    const patterns = Array.isArray(watchedPaths[projectSlug]) ? watchedPaths[projectSlug] : [];
     if (patterns.length > 0) {
       const touched = diff.changedFiles.filter((file) =>
-        patterns.some((pat) => matchGlob(file, pat))
+        patterns.some((pat) => (pathRules === 'v1' ? matchV1 : matchGlob)(file, pat))
       );
       if (touched.length > 0) {
         hasDrifted = true;
@@ -219,7 +224,7 @@ export function computeFreshness(docMeta, repoHeads = {}, { ttlMs = 5000 } = {})
           head_moved_unrelated: diff.commitsBehind,
         });
       }
-    } else if (diff.commitsBehind > 0) {
+    } else if (diff.commitsBehind > 0 || diff.changedFiles.length > 0) {
       hasDrifted = true;
       details.push({
         project: projectSlug,
@@ -255,6 +260,7 @@ export function formatFreshness(result) {
       return `${d.project}:missing`;
     }
     if (d.status === 'drifted') {
+      if (d.error) return `${d.project}:${d.error}`;
       if (d.unknown_commit) {
         return `${d.project}:unknown@${d.verified}`;
       }

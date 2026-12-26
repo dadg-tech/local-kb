@@ -1,3 +1,6 @@
+import { reviewNote } from './reconcile.mjs';
+import { compareRules } from './path-v1.mjs';
+import { matchGlob } from './drift.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { captureNote } from './capture.mjs';
@@ -23,6 +26,9 @@ import { embedVault, hasIndexedVectors, queryVectorCandidates } from './vectors.
 const HELP_TEXT = `local-kb (kb) — Local multi-repo context & knowledge base CLI
 
 Usage:
+  kb reconcile <uri> --project <slug> [--diff]
+  kb verify <uri> --project <slug> --expected-head <sha> --expected-hash <sha256>
+  kb compare-paths <pattern> <file>...
   kb init [dir] [--force] [--json]
   kb route [query] [--project <slug>] [--max-tokens N] [--json]
   kb search [query] [--project <slug>] [--kind project|contract|adr|gotcha]
@@ -33,7 +39,7 @@ Usage:
              (--body <markdown> | --body-file <file>)
              [--cue <trigger>] [--lesson <rule>] [--evidence <proof>]
              [--slug <slug>] [--projects p1,p2] [--tags t1,t2]
-             [--watched proj:glob]... [--supersedes id1,id2]
+             [--claim-id id] [--scope scope] [--owner owner] [--watched proj:glob]... [--supersedes id1,id2]
              [--update] [--force] [--json]
   kb add <repo-path> [--slug <slug>] [--name <name>] [--summary <text>]
          [--tags a,b] [--no-card] [--json]
@@ -71,7 +77,7 @@ const VALUE_FLAGS = new Set([
   'body',
   'body-file',
   'watched',
-  'supersedes',
+  'supersedes', 'claim-id', 'scope', 'owner', 'expected-head', 'expected-hash',
   'status',
   'spec',
   'init',
@@ -172,11 +178,33 @@ export async function runCli(argv, io = {}) {
     return cmd ? 0 : 0;
   }
 
+  if (cmd === 'compare-paths') {
+    const [, pattern, ...files] = positionals;
+    if (!pattern || !files.length) {
+      writeErr('Usage: kb compare-paths <pattern> <file>...');
+      return 2;
+    }
+    const changes = compareRules(files, [pattern], matchGlob);
+    writeOut(JSON.stringify(changes));
+    return changes.some(change => change.error) ? 2 : 0;
+  }
+
   const paths = getPaths({
     vaultDir: typeof flags.vault === 'string' ? flags.vault : undefined,
     cacheDir: typeof flags.cache === 'string' ? flags.cache : undefined,
     cbmCacheDir: typeof flags['cbm-cache'] === 'string' ? flags['cbm-cache'] : undefined,
   });
+
+  if (cmd === 'reconcile' || cmd === 'verify') {
+    try {
+      const result = reviewNote(paths, positionals[1], flags, cmd === 'verify');
+      writeOut(JSON.stringify(result, null, 2));
+      return 0;
+    } catch (error) {
+      writeErr(error.message);
+      return 2;
+    }
+  }
 
   if (cmd === 'mcp') {
     return startMcpServer({
@@ -294,6 +322,7 @@ export async function runCli(argv, io = {}) {
           ? flags.project
           : '';
     const res = captureNote(paths.vaultDir, paths.cacheDir, {
+      claim_id: flags['claim-id'], scope: flags.scope, owner: flags.owner,
       kind: typeof flags.kind === 'string' ? flags.kind : '',
       slug: typeof flags.slug === 'string' ? flags.slug : '',
       title: typeof flags.title === 'string' ? flags.title : '',
@@ -458,6 +487,7 @@ export async function runCli(argv, io = {}) {
           writeErr(`Embed skipped: ${embRes.error}`);
         }
       }
+      for (const issue of res.claim_diagnostics) writeErr(issue.code + ' ' + issue.notes.join(', '));
       if (res.drifted_docs.length > 0) {
         writeOut(`Drifted (${res.drifted_docs.length}):`);
         for (const d of res.drifted_docs) {

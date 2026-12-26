@@ -1,0 +1,171 @@
+{
+  "schema": "path-rules/v1",
+  "sha256": "73de2802c3546de5d6a04e503f8d7dd675c95fb3e6833be1055b68020e9fe4ef",
+  "cases": [
+    {
+      "pattern": "src/**/*.{ts,js}",
+      "file": "src/a.ts",
+      "legacy": {
+        "kb": false,
+        "studio": false,
+        "drift": true,
+        "atlas": false
+      },
+      "v1": true
+    },
+    {
+      "pattern": "*.md",
+      "file": "docs/a.md",
+      "legacy": {
+        "kb": true,
+        "studio": true,
+        "drift": true,
+        "atlas": false
+      },
+      "v1": true
+    },
+    {
+      "pattern": "src/",
+      "file": "src/a.ts",
+      "legacy": {
+        "kb": true,
+        "studio": true,
+        "drift": true,
+        "atlas": true
+      },
+      "v1": true
+    },
+    {
+      "pattern": "src",
+      "file": "src/a.ts",
+      "legacy": {
+        "kb": false,
+        "studio": false,
+        "drift": false,
+        "atlas": true
+      },
+      "v1": false
+    },
+    {
+      "pattern": "src/?.ts",
+      "file": "src/a.ts",
+      "legacy": {
+        "kb": true,
+        "studio": true,
+        "drift": true,
+        "atlas": false
+      },
+      "v1": true
+    },
+    {
+      "pattern": "src/[ab].ts",
+      "file": "src/a.ts",
+      "legacy": {
+        "kb": false,
+        "studio": false,
+        "drift": true,
+        "atlas": false
+      },
+      "v1": true
+    },
+    {
+      "pattern": "src/**/*.ts",
+      "file": "src/a.ts",
+      "legacy": {
+        "kb": true,
+        "studio": true,
+        "drift": true,
+        "atlas": true
+      },
+      "v1": true
+    },
+    {
+      "pattern": "src/**",
+      "file": "docs/a.md",
+      "legacy": {
+        "kb": false,
+        "studio": false,
+        "drift": false,
+        "atlas": false
+      },
+      "v1": false
+    },
+    {
+      "pattern": "*.md",
+      "file": "README.md",
+      "legacy": {
+        "kb": true,
+        "studio": true,
+        "drift": true,
+        "atlas": true
+      },
+      "v1": true
+    },
+    {
+      "pattern": "src/**/*.ts",
+      "file": "src/deep/a.ts",
+      "legacy": {
+        "kb": true,
+        "studio": true,
+        "drift": true,
+        "atlas": true
+      },
+      "v1": true
+    },
+    {
+      "pattern": "src\\*.ts",
+      "file": "src/a.ts",
+      "legacy": {
+        "kb": true,
+        "studio": true,
+        "drift": true,
+        "atlas": false
+      },
+      "v1": true
+    },
+    {
+      "pattern": "док/**",
+      "file": "док/я.md",
+      "legacy": {
+        "kb": true,
+        "studio": true,
+        "drift": true,
+        "atlas": true
+      },
+      "v1": true
+    },
+    {
+      "pattern": "src/[",
+      "file": "src/a",
+      "legacy": {
+        "kb": false,
+        "studio": false,
+        "drift": false,
+        "atlas": false
+      },
+      "v1": "invalid_pattern"
+    },
+    {
+      "pattern": "{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}",
+      "file": "zzz",
+      "legacy": {
+        "kb": false,
+        "studio": false,
+        "drift": false,
+        "atlas": false
+      },
+      "v1": "expansion_limit"
+    },
+    {
+      "pattern": "!docs/**",
+      "file": "docs/a",
+      "legacy": {
+        "kb": false,
+        "studio": false,
+        "drift": false,
+        "atlas": false
+      },
+      "v1": "unsupported_pattern"
+    }
+  ]
+}

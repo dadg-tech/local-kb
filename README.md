@@ -272,3 +272,31 @@ MIT © 2026 Gleb / TaWerKa111
 **local-kb** (and the whole `kb-*` suite) is free and open-source — please use it in your own projects and share feedback.
 
 If it saves you tokens and context headaches, you can support development via **[Tribute](https://web.tribute.tg/d/WNc)** ([open in Telegram](https://t.me/tribute/app?startapp=dWNc)) ☕
+
+## Path rules v1
+
+Set `KB_PATH_RULES=v1` to validate watched patterns. Omit the variable to keep legacy behavior.
+The release includes `src/path-v1.mjs` and `src/path-v1.json` with the source checksum and compatibility cases.
+Copy both files together. Run `npm test` to verify the snapshot.
+Patterns support basename matches, directory suffixes, wildcards, classes, and up to 64 brace alternatives.
+Unsupported syntax produces a diagnostic. Repository discovery and literal body references keep their own rules.
+Preview changes without opening the vault with `kb compare-paths "src/*.{ts,js}" src/a.ts`.
+
+## Review a claim before updating its Git pin
+
+Each note may carry one stable `claim_id`, a `scope`, an `owner` and `evidence`.
+Use the finding ID as the claim ID to link Studio reports. Capture accepts
+`--claim-id`, `--scope`, `--owner`, `--evidence` and `--supersedes`.
+Use note IDs for replacements. Run `kb sync --json` to see `claim_diagnostics`.
+A cycle or multiple active notes for one claim and scope requires review.
+
+Run `kb reconcile kb://adr/script --project orders --diff` to inspect up to 4096 characters of the Git diff.
+The JSON includes the full project head and a hash of the Markdown file.
+After reviewing the evidence, run the following command with those values.
+
+```sh
+kb verify kb://adr/script --project orders --expected-head "$head" --expected-hash "$hash"
+```
+
+The command checks both values again before replacing the file. It changes only the selected project pin.
+A stale review exits with code 2. Run reconcile again to see the new state.
