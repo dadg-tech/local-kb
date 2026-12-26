@@ -300,3 +300,25 @@ kb verify kb://adr/script --project orders --expected-head "$head" --expected-ha
 
 The command checks both values again before replacing the file. It changes only the selected project pin.
 A stale review exits with code 2. Run reconcile again to see the new state.
+
+## Review workflow
+
+Run kb import-report report.json on a local finding/v1 report for the registered project's current HEAD.
+Evidence lives in the local cache. Keep the input for re-import after deleting the cache.
+Use kb search --project demo --files src/a.js,src/b.js --json to inspect applicable notes.
+The legacy search flag --legacy bypasses evidence filtering and is intended for comparisons only.
+Add --artifact kb://adr/demo to export a Studio answer. Store it under its hash with a .json suffix.
+Keep this directory private because answers can contain Git diffs.
+
+Preview with kb proposal proposal.json. Review both versions before passing --apply.
+Set KB_REVIEW_AUTHOR for attribution. Retain the sibling decision JSON alongside the note in Git.
+The note and receipt are separate files. Check for an orphan receipt after interruption.
+
+KB_METRICS=1 enables local counters. Use kb metrics --since-ms 0 or kb metrics --clear.
+The opt-in kb federate sources.json QUERY command accepts an array of id, type (personal or team),
+vault, remote and allowed. Use a trusted local file. Each entry must point to a separate access domain.
+Removing access excludes that source on subsequent searches. Indexes remain on local disk.
+
+For experiments only, point KB_ADAPTERS_DIR at a trusted absolute directory containing cbm-client.mjs
+and rerank.mjs. These are executable local modules. Use --graph with a registered project or --rerank
+to reorder existing results. Omit both flags to disable extensions.

@@ -1,3 +1,4 @@
+import {pathToFileURL} from 'node:url';
 import {federatedSearch} from './federation.mjs';
 import {proposal} from './review.mjs';
 import {record,metrics} from './metrics.mjs';
@@ -24,7 +25,7 @@ import {
   safeRealpath,
   saveRegistry,
 } from './registry.mjs';
-import { readNote, routeContext, searchNotes } from './search.mjs';
+import { readNote, routeContext, extendedSearch } from './search.mjs';
 import { embedVault, hasIndexedVectors, queryVectorCandidates } from './vectors.mjs';
 
 const HELP_TEXT = `local-kb (kb) — Local multi-repo context & knowledge base CLI
@@ -51,6 +52,10 @@ Usage:
   kb sync [--write-catalog] [--discover] [--embed] [--gc-cbm] [--apply] [--force] [--json]
   kb gc [--cbm] [--apply] [--dry-run] [--include-non-canonical] [--json]
   kb lint [file] [--json]        (alias: kb check)
+  kb import-report <finding.json>
+  kb proposal <proposal.json> [--apply]
+  kb metrics [--since-ms <epoch>] [--clear]
+  kb federate <sources.json> <query>
   kb probe [--spec <file>] [--init <file>] [--json]
   kb mcp
 
@@ -299,7 +304,24 @@ export async function runCli(argv, io = {}) {
           vectorScorer = { score: () => vecHits };
         }
       }
-      const res = searchNotes(db, registry, {
+      const adapters={};
+      const directory=process.env.KB_ADAPTERS_DIR;
+      if(directory && path.isAbsolute(directory)) {
+        if(flags.graph) adapters.graph=async (project,query)=>{
+          const {createCbmClient}=await import(pathToFileURL(path.join(directory,'cbm-client.mjs')));
+          const client=createCbmClient({timeoutMs:3000});
+          try {
+            const result=await client.callTool('search_graph',{project,query,limit:10});
+            return result.data?.results??[];
+          } finally {await client.close();}
+        };
+        if(flags.rerank) adapters.rerank=async(query,rows)=>{
+          const {rerankCandidates}=await import(pathToFileURL(path.join(directory,'rerank.mjs')));
+          const result=await rerankCandidates(query,rows,{cacheDir:paths.cacheDir});
+          return result.ok?result.reranked:[];
+        };
+      }
+      const res = await extendedSearch(db, registry, {
         query,
         project: typeof flags.project === 'string' ? flags.project : '',
         kind: typeof flags.kind === 'string' ? flags.kind : '',
@@ -308,7 +330,7 @@ export async function runCli(argv, io = {}) {
         max_tokens: flags['max-tokens'] ? Number(flags['max-tokens']) : 600,
         files: typeof flags.files === 'string' ? flags.files.split(',') : [],
         legacy: Boolean(flags.legacy), vectorScorer,
-      });
+      },adapters);
       record(db,res.results.length?'search':'empty');
       if (flags.artifact) {
         const {head,hash,diff}=reviewNote(paths,flags.artifact,{project:flags.project,diff:true},false);

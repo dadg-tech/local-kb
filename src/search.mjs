@@ -1,5 +1,5 @@
 import {warnings} from './context.mjs';
-import {matchGlob} from './path-v1.mjs';
+import {matchGlob,validateRule} from './path-v1.mjs';
 import path from 'node:path';
 import { enforceBudget, estimateTokens, packPointers } from './budget.mjs';
 import { buildRepoHeadsMap, computeFreshness } from './drift.mjs';
@@ -326,11 +326,12 @@ export function searchNotes(
   if (!legacy) {
     for (const item of ranked) {
       const paths = Object.entries(item.doc.watched_paths).filter(([p])=>!project || p === project).flatMap(([,v])=>v);
-      item.matched = files.some(file => paths.some(pattern=>matchGlob(file,pattern)));
+      item.matched = files.some(file => paths.some(pattern=>!validateRule(pattern) && matchGlob(file,pattern)));
     }
     if (files.length) ranked = ranked.filter(item=>item.matched);
     if (project || files.length) ranked.sort((a,b)=>Number(b.doc.kind==='contract')-Number(a.doc.kind==='contract') || b.score-a.score);
   }
+  if (!legacy) ranked.sort((a,b)=>Number(issues.has(b.id))-Number(issues.has(a.id)));
   const sliced = ranked.slice(0, Math.max(1, limit));
   const pointers = sliced.map(({ doc, score }) => {
     const fresh = computeFreshness(doc, repoHeads);
@@ -424,6 +425,11 @@ export function routeContext(db, registry, { query = '', project = '', max_token
   }
 
   const lines = [];
+  for (const [id,issue] of issues) {
+    if (hasProjectFilter && !JSON.parse(db.prepare('SELECT projects_json FROM docs WHERE id=?').get(id).projects_json).includes(effectiveProject)) continue;
+    lines.push('[review required] ' + issue + ' kb://' + id);
+    if (lines.length === 3) break;
+  }
   lines.push(`# L0 Catalog (${registry?.vault_name || 'kb-vault'})`);
   if (catalog.length === 0) {
     lines.push(
@@ -704,4 +710,39 @@ export function readNote(db, registry, { uri, section = '', format = 'card', max
     tokens: budgeted.tokens,
     truncated: budgeted.truncated,
   };
+}
+
+export async function extendedSearch(db,registry,options,{graph,rerank}={}) {
+  const base=searchNotes(db,registry,options);
+  const project=registry.projects.find(p=>p.slug===options.project);
+  let results=base.results;
+  const applied=[];
+  if(graph && project?.cbm_project && options.query) {
+    try {
+      const hits=await graph(project.cbm_project,options.query);
+      const paths=new Set(hits.map(hit=>hit.file_path||hit.file).filter(Boolean));
+      const matched=new Set();
+      for(const row of results) {
+        const patterns=JSON.parse(db.prepare('SELECT watched_paths_json FROM docs WHERE id=?').get(row.uri.slice(5)).watched_paths_json);
+        if((patterns[options.project]??[]).some(pattern=>[...paths].some(file=>matchGlob(file,pattern)))) matched.add(row.uri);
+      }
+      if(matched.size) {
+        results=[...results].sort((a,b)=>Number(matched.has(b.uri))-Number(matched.has(a.uri)));
+        applied.push('graph');
+      }
+    } catch {}
+  }
+  if(rerank && results.length>1 && options.query) {
+    try {
+      const sorted=await rerank(options.query,results.map(({uri,title,gist})=>({uri,title,gist})));
+      const byUri=new Map(results.map(r=>[r.uri,r]));
+      if(sorted.length===results.length && new Set(sorted.map(r=>r.uri)).size===results.length && sorted.every(r=>byUri.has(r.uri))) {
+        results=sorted.map(r=>byUri.get(r.uri));
+        applied.push('rerank');
+      }
+    } catch {}
+  }
+  if(!applied.length) return base;
+  const packed=enforceBudget(results.map(formatPointerLine).join('\n'),options.max_tokens??600);
+  return {...base,results,applied,text:packed.text,tokens:packed.tokens,truncated:base.truncated||packed.truncated};
 }

@@ -219,6 +219,8 @@ function summarizeVariantTasks(tasks, mode) {
   const passRate = mode === 'exec' ? avg((t) => (t.passed ? 1 : 0)) : 1;
   return {
     tasks_total: total,
+    recall_at_5:tasks.some(t=>t.recall_at_5!==null)
+      ? round(tasks.reduce((sum,t)=>sum+(t.recall_at_5??0),0)/tasks.filter(t=>t.recall_at_5!==null).length) : null,
     uri_recall: round(uriRecall),
     mrr: round(mrr),
     cue_hit_rate: round(cueHitRate),
@@ -235,6 +237,7 @@ export function runProbe(spec, { vaultDir = '', cacheDir = '', db, registry } = 
   const variantsSpec = Array.isArray(safeSpec.variants) ? safeSpec.variants : [];
   const probeName = String(safeSpec.name || 'kb-retrieval-probe');
 
+  const outcomes = Array.isArray(safeSpec.outcomes) ? safeSpec.outcomes : [];
   const variants = variantsSpec.map((variantSpec, variantIndex) => {
     const name = String(variantSpec?.name || `variant-${variantIndex + 1}`);
     const mode = String(variantSpec?.mode || 'search').toLowerCase();
@@ -315,8 +318,8 @@ export function runProbe(spec, { vaultDir = '', cacheDir = '', db, registry } = 
   return {
     name: probeName,
     tasks_total: tasks.length,
-    outcomes: spec.outcomes ?? [],
-    regressions: (spec.outcomes ?? []).filter(pair=>pair.without?.passed === true && pair.with?.passed === false),
+    outcomes,
+    regressions: outcomes.filter(pair=>pair?.without?.passed === true && pair.with?.passed === false),
     variants,
     recommendation: {
       winner: winner ? winner.name : null,
@@ -376,6 +379,10 @@ export function formatProbeMarkdown(result) {
     );
   }
   lines.push('');
+  for (const v of result.variants || []) {
+    lines.push(v.name + ' Recall@5 ' + (v.metrics?.recall_at_5 ?? 'n/a'));
+  }
+  for (const pair of result.regressions || []) lines.push('Regression ' + pair.id + ' (pass to fail)');
   const rec = result.recommendation || {};
   if (rec.winner) {
     lines.push(`Recommended: **${rec.winner}**`);
