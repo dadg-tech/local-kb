@@ -1,3 +1,4 @@
+import { claimDiagnostics } from './claims.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -43,6 +44,10 @@ export function openIndex(cacheDir) {
       body TEXT,
       mtime_ms INTEGER,
       sha256 TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS claims (
+      doc_id TEXT PRIMARY KEY, claim_id TEXT, scope TEXT, owner TEXT, supersedes_json TEXT
     );
 
     CREATE TABLE IF NOT EXISTS sections (
@@ -196,6 +201,7 @@ function sha256(text) {
 }
 
 function deleteDocById(db, id) {
+  db.prepare('DELETE FROM claims WHERE doc_id = ?').run(id);
   db.prepare(`DELETE FROM docs WHERE id = ?`).run(id);
   db.prepare(`DELETE FROM sections WHERE doc_id = ?`).run(id);
   db.prepare(`DELETE FROM docs_fts WHERE id = ?`).run(id);
@@ -239,6 +245,9 @@ export function upsertParsedDoc(db, doc, { mtimeMs, hash }) {
   );
 
   db.prepare(`DELETE FROM sections WHERE doc_id = ?`).run(doc.id);
+  db.prepare('INSERT OR REPLACE INTO claims VALUES (?, ?, ?, ?, ?)').run(
+    doc.id, doc.claim_id ?? '', doc.scope ?? '', doc.owner ?? '', JSON.stringify(doc.supersedes ?? [])
+  );
   const insertSec = db.prepare(`
     INSERT OR REPLACE INTO sections (doc_id, anchor, heading, level, body)
     VALUES (?, ?, ?, ?, ?)
@@ -377,6 +386,7 @@ export function syncIndex(vaultDir, cacheDir, { writeCatalog = false, discover =
   try {
     const registry = loadRegistry(vaultDir);
     const files = scanVaultFiles(vaultDir);
+    if (!getMeta(db, 'claims_indexed')) force = true;
     const existingRows = db.prepare(`SELECT id, rel_path, mtime_ms, sha256 FROM docs`).all();
     const byRelPath = new Map(existingRows.map((r) => [r.rel_path, r]));
     const currentRelPaths = new Set(files.map((f) => f.relPath));
@@ -444,6 +454,7 @@ export function syncIndex(vaultDir, cacheDir, { writeCatalog = false, discover =
         }
       }
 
+      setMeta(db, 'claims_indexed', '1');
       setMeta(db, 'last_checked_ms', String(Date.now()));
       setMeta(db, 'last_synced_at', nowIso);
       setMeta(db, 'vault_dir', vaultDir);
@@ -492,6 +503,7 @@ export function syncIndex(vaultDir, cacheDir, { writeCatalog = false, discover =
         branch: repoHeads[p.slug]?.branch || null,
         missing: Boolean(repoHeads[p.slug]?.missing),
       })),
+      claim_diagnostics: claimDiagnostics(db),
       drifted_docs: driftedDocs,
       discovered,
       catalog_written: catalogPath,
