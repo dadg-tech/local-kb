@@ -46,6 +46,10 @@ export function openIndex(cacheDir) {
       sha256 TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS usage_events (id TEXT PRIMARY KEY, at INTEGER, kind TEXT, target TEXT);
+    CREATE TABLE IF NOT EXISTS evidence (
+      project TEXT, head TEXT, claim TEXT, PRIMARY KEY(project,head,claim)
+    );
     CREATE TABLE IF NOT EXISTS claims (
       doc_id TEXT PRIMARY KEY, claim_id TEXT, scope TEXT, owner TEXT, supersedes_json TEXT
     );

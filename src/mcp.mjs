@@ -1,3 +1,4 @@
+import {record} from './metrics.mjs';
 import { captureNote } from './capture.mjs';
 import { getPaths } from './config.mjs';
 import { ensureFreshIndex, openIndex, syncIndex } from './index.mjs';
@@ -39,6 +40,7 @@ export const MCP_TOOLS = [
         tags: { type: 'array', items: { type: 'string' }, description: 'Filter by tags' },
         limit: { type: 'integer', description: 'Max results (default 10)' },
         max_tokens: { type: 'integer', description: 'Token budget cap (default 600)' },
+        files: {type:'array',items:{type:'string'}}, legacy:{type:'boolean'},
         hybrid: { type: 'boolean', description: 'Force sqlite-vec RRF hybrid search on/off (default: auto when FTS5 has <2 hits)' },
       },
       additionalProperties: false,
@@ -135,6 +137,7 @@ async function executeTool(name, args = {}, ctx) {
         query,
         project: args.project || '',
         kind: args.kind || '',
+        files:args.files ?? [], legacy:args.legacy === true,
         tags: args.tags || [],
         limit: args.limit || 10,
         max_tokens: args.max_tokens || 600,
@@ -145,6 +148,7 @@ async function executeTool(name, args = {}, ctx) {
       if (args.hybrid !== true) {
         const lexRes = searchNotes(db, registry, baseOpts);
         if (args.hybrid === false || !vectorsAvailable || (lexRes.results?.length || 0) >= 2) {
+          record(db,lexRes.results.length?"search":"empty");
           return { isError: false, text: lexRes.text, data: lexRes };
         }
       }
@@ -162,6 +166,7 @@ async function executeTool(name, args = {}, ctx) {
         }
       }
       const res = searchNotes(db, registry, { ...baseOpts, vectorScorer });
+      record(db,res.results.length?"search":"empty");
       return { isError: false, text: res.text, data: res };
     } finally {
       db.close();
@@ -182,6 +187,7 @@ async function executeTool(name, args = {}, ctx) {
         format: args.format || 'card',
         max_tokens: args.max_tokens || 1200,
       });
+      record(db,res.found?"read":"empty",args.uri);
       return { isError: !res.found, text: res.text, data: res };
     } finally {
       db.close();

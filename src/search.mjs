@@ -1,3 +1,5 @@
+import {warnings} from './context.mjs';
+import {matchGlob,validateRule} from './path-v1.mjs';
 import path from 'node:path';
 import { enforceBudget, estimateTokens, packPointers } from './budget.mjs';
 import { buildRepoHeadsMap, computeFreshness } from './drift.mjs';
@@ -154,7 +156,12 @@ function hydrateDocRow(row) {
   };
 }
 
-function matchesMetadataFilters(doc, { project, kind, tags }) {
+function matchesMetadataFilters(doc, { project, kind, tags, files }) {
+  if (files?.length && !Object.entries(doc.watched_paths).some(([slug, patterns]) =>
+    (!project || slug === project) && patterns.some(pattern =>
+      !validateRule(pattern) && files.some(file => matchGlob(file, pattern))
+    )
+  )) return false;
   if (kind && doc.kind !== String(kind).toLowerCase()) {
     return false;
   }
@@ -222,7 +229,7 @@ export function searchNotes(
     tags = [],
     limit = 10,
     max_tokens = 600,
-    vectorScorer = null,
+    files = [], legacy = false, vectorScorer = null,
     repoHeads: providedRepoHeads = null,
   } = {}
 ) {
@@ -232,10 +239,10 @@ export function searchNotes(
     .filter(Boolean);
   const norm = normalizeQueryForFts(query);
 
+  const metadataFilters = { project, kind, tags: normalizedTags, files: legacy ? [] : files };
   let lexicalCandidates = [];
   if (norm.tokens.length > 0) {
     const fetchLimit = Math.max(limit * 4, 40);
-    const metadataFilters = { project, kind, tags: normalizedTags };
     const strictRows = runFtsQuery(db, norm.strictQuery, fetchLimit);
     const strictIds = new Set(strictRows.map((r) => r.id));
 
@@ -293,7 +300,7 @@ export function searchNotes(
     const rows = db.prepare(`SELECT * FROM docs ORDER BY kind, id`).all();
     for (const row of rows) {
       const doc = hydrateDocRow(row);
-      if (!matchesMetadataFilters(doc, { project, kind, tags: normalizedTags })) continue;
+      if (!matchesMetadataFilters(doc, metadataFilters)) continue;
       lexicalCandidates.push({ id: doc.id, doc, score: 1.0 });
     }
   }
@@ -312,7 +319,7 @@ export function searchNotes(
           const row = db.prepare(`SELECT * FROM docs WHERE id = ?`).get(f.id);
           if (!row) continue;
           doc = hydrateDocRow(row);
-          if (!matchesMetadataFilters(doc, { project, kind, tags: normalizedTags })) continue;
+          if (!matchesMetadataFilters(doc, metadataFilters)) continue;
         }
         fusedRanked.push({ id: doc.id, doc, score: f.score });
       }
@@ -320,6 +327,11 @@ export function searchNotes(
     }
   }
 
+  const issues = legacy ? new Map() : warnings(db, repoHeads);
+  if (!legacy) {
+    if (project || files.length) ranked.sort((a,b)=>Number(b.doc.kind==='contract')-Number(a.doc.kind==='contract') || b.score-a.score);
+  }
+  if (!legacy) ranked.sort((a,b)=>Number(issues.has(b.id))-Number(issues.has(a.id)));
   const sliced = ranked.slice(0, Math.max(1, limit));
   const pointers = sliced.map(({ doc, score }) => {
     const fresh = computeFreshness(doc, repoHeads);
@@ -334,6 +346,17 @@ export function searchNotes(
       freshness: fresh.label,
     };
     if (doc.cue) pointer.cue = doc.cue;
+    if (!legacy) {
+      const warning = issues.get(doc.id) || (doc.status !== 'active' ? doc.status : ['drifted','missing_repo'].includes(fresh.status) ? fresh.status : '');
+      pointer.reason = files.length ? 'watched path' : project ? 'project' : 'query';
+      pointer.source = doc.rel_path;
+      pointer.status = warning || fresh.status;
+      if (warning) {
+        pointer.gist = '[review required] ' + warning;
+        pointer.title = 'Historical reference';
+        delete pointer.cue;
+      }
+    }
     return pointer;
   });
 
@@ -361,6 +384,7 @@ export function searchNotes(
 
 export function routeContext(db, registry, { query = '', project = '', max_tokens = 450 } = {}) {
   const repoHeads = buildRepoHeadsMap(registry);
+  const issues = warnings(db,repoHeads);
   const effectiveProject = String(project || '').trim();
   const hasProjectFilter = effectiveProject.length > 0;
   const wantProject = effectiveProject.toLowerCase();
@@ -394,13 +418,18 @@ export function routeContext(db, registry, { query = '', project = '', max_token
       name: proj.name,
       cbm_project: proj.cbm_project || '',
       root_path: proj.root_path || '',
-      summary: proj.summary || (pdoc ? pdoc.summary : ''),
+      summary: pdoc && (issues.has(pdoc.id) || /^(drifted|missing)/.test(freshness)) ? '[review required]' : proj.summary || (pdoc ? pdoc.summary : ''),
       freshness,
       uri: pdoc ? `kb://${pdoc.id}` : null,
     });
   }
 
   const lines = [];
+  for (const [id,issue] of issues) {
+    if (hasProjectFilter && !JSON.parse(db.prepare('SELECT projects_json FROM docs WHERE id=?').get(id).projects_json).includes(effectiveProject)) continue;
+    lines.push('[review required] ' + issue + ' kb://' + id);
+    if (lines.length === 3) break;
+  }
   lines.push(`# L0 Catalog (${registry?.vault_name || 'kb-vault'})`);
   if (catalog.length === 0) {
     lines.push(
@@ -432,6 +461,7 @@ export function routeContext(db, registry, { query = '', project = '', max_token
         }
       }
       const fresh = computeFreshness(doc, repoHeads);
+      if (issues.has(doc.id) || ['drifted','missing_repo'].includes(fresh.status)) continue;
       lessonCandidates.push({
         uri: `kb://${doc.id}`,
         kind: 'gotcha',
@@ -680,4 +710,39 @@ export function readNote(db, registry, { uri, section = '', format = 'card', max
     tokens: budgeted.tokens,
     truncated: budgeted.truncated,
   };
+}
+
+export async function extendedSearch(db,registry,options,{graph,rerank}={}) {
+  const base=searchNotes(db,registry,options);
+  const project=registry.projects.find(p=>p.slug===options.project);
+  let results=base.results;
+  const applied=[];
+  if(graph && project?.cbm_project && options.query) {
+    try {
+      const hits=await graph(project.cbm_project,options.query);
+      const paths=new Set(hits.map(hit=>hit.file_path||hit.file).filter(Boolean));
+      const matched=new Set();
+      for(const row of results) {
+        const patterns=JSON.parse(db.prepare('SELECT watched_paths_json FROM docs WHERE id=?').get(row.uri.slice(5)).watched_paths_json);
+        if((patterns[options.project]??[]).some(pattern=>[...paths].some(file=>matchGlob(file,pattern)))) matched.add(row.uri);
+      }
+      if(matched.size) {
+        results=[...results].sort((a,b)=>Number(matched.has(b.uri))-Number(matched.has(a.uri)));
+        applied.push('graph');
+      }
+    } catch {}
+  }
+  if(rerank && results.length>1 && options.query) {
+    try {
+      const sorted=await rerank(options.query,results.map(({uri,title,gist})=>({uri,title,gist})));
+      const byUri=new Map(results.map(r=>[r.uri,r]));
+      if(sorted.length===results.length && new Set(sorted.map(r=>r.uri)).size===results.length && sorted.every(r=>byUri.has(r.uri))) {
+        results=sorted.map(r=>byUri.get(r.uri));
+        applied.push('rerank');
+      }
+    } catch {}
+  }
+  if(!applied.length) return base;
+  const packed=enforceBudget(results.map(formatPointerLine).join('\n'),options.max_tokens??600);
+  return {...base,results,applied,text:packed.text,tokens:packed.tokens,truncated:base.truncated||packed.truncated};
 }
