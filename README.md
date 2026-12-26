@@ -272,3 +272,12 @@ MIT © 2026 Gleb / TaWerKa111
 **local-kb** (and the whole `kb-*` suite) is free and open-source — please use it in your own projects and share feedback.
 
 If it saves you tokens and context headaches, you can support development via **[Tribute](https://web.tribute.tg/d/WNc)** ([open in Telegram](https://t.me/tribute/app?startapp=dWNc)) ☕
+
+## Path rules v1
+
+Set `KB_PATH_RULES=v1` to validate watched patterns. Omit the variable to keep legacy behavior.
+The release includes `src/path-v1.mjs` and `src/path-v1.json` with the source checksum and compatibility cases.
+Copy both files together. Run `npm test` to verify the snapshot.
+Patterns support basename matches, directory suffixes, wildcards, classes, and up to 64 brace alternatives.
+Unsupported syntax produces a diagnostic. Repository discovery and literal body references keep their own rules.
+Preview changes without opening the vault with `kb compare-paths "src/*.{ts,js}" src/a.ts`.

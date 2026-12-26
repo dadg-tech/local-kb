@@ -1,3 +1,5 @@
+import { compareRules } from './path-v1.mjs';
+import { matchGlob } from './drift.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { captureNote } from './capture.mjs';
@@ -23,6 +25,7 @@ import { embedVault, hasIndexedVectors, queryVectorCandidates } from './vectors.
 const HELP_TEXT = `local-kb (kb) — Local multi-repo context & knowledge base CLI
 
 Usage:
+  kb compare-paths <pattern> <file>...
   kb init [dir] [--force] [--json]
   kb route [query] [--project <slug>] [--max-tokens N] [--json]
   kb search [query] [--project <slug>] [--kind project|contract|adr|gotcha]
@@ -170,6 +173,17 @@ export async function runCli(argv, io = {}) {
   if (flags.help || !cmd) {
     writeOut(HELP_TEXT);
     return cmd ? 0 : 0;
+  }
+
+  if (cmd === 'compare-paths') {
+    const [, pattern, ...files] = positionals;
+    if (!pattern || !files.length) {
+      writeErr('Usage: kb compare-paths <pattern> <file>...');
+      return 2;
+    }
+    const changes = compareRules(files, [pattern], matchGlob);
+    writeOut(JSON.stringify(changes));
+    return changes.some(change => change.error) ? 2 : 0;
   }
 
   const paths = getPaths({
