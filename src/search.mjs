@@ -156,7 +156,12 @@ function hydrateDocRow(row) {
   };
 }
 
-function matchesMetadataFilters(doc, { project, kind, tags }) {
+function matchesMetadataFilters(doc, { project, kind, tags, files }) {
+  if (files?.length && !Object.entries(doc.watched_paths).some(([slug, patterns]) =>
+    (!project || slug === project) && patterns.some(pattern =>
+      !validateRule(pattern) && files.some(file => matchGlob(file, pattern))
+    )
+  )) return false;
   if (kind && doc.kind !== String(kind).toLowerCase()) {
     return false;
   }
@@ -234,10 +239,10 @@ export function searchNotes(
     .filter(Boolean);
   const norm = normalizeQueryForFts(query);
 
+  const metadataFilters = { project, kind, tags: normalizedTags, files: legacy ? [] : files };
   let lexicalCandidates = [];
   if (norm.tokens.length > 0) {
     const fetchLimit = Math.max(limit * 4, 40);
-    const metadataFilters = { project, kind, tags: normalizedTags };
     const strictRows = runFtsQuery(db, norm.strictQuery, fetchLimit);
     const strictIds = new Set(strictRows.map((r) => r.id));
 
@@ -295,7 +300,7 @@ export function searchNotes(
     const rows = db.prepare(`SELECT * FROM docs ORDER BY kind, id`).all();
     for (const row of rows) {
       const doc = hydrateDocRow(row);
-      if (!matchesMetadataFilters(doc, { project, kind, tags: normalizedTags })) continue;
+      if (!matchesMetadataFilters(doc, metadataFilters)) continue;
       lexicalCandidates.push({ id: doc.id, doc, score: 1.0 });
     }
   }
@@ -314,7 +319,7 @@ export function searchNotes(
           const row = db.prepare(`SELECT * FROM docs WHERE id = ?`).get(f.id);
           if (!row) continue;
           doc = hydrateDocRow(row);
-          if (!matchesMetadataFilters(doc, { project, kind, tags: normalizedTags })) continue;
+          if (!matchesMetadataFilters(doc, metadataFilters)) continue;
         }
         fusedRanked.push({ id: doc.id, doc, score: f.score });
       }
@@ -324,11 +329,6 @@ export function searchNotes(
 
   const issues = legacy ? new Map() : warnings(db, repoHeads);
   if (!legacy) {
-    for (const item of ranked) {
-      const paths = Object.entries(item.doc.watched_paths).filter(([p])=>!project || p === project).flatMap(([,v])=>v);
-      item.matched = files.some(file => paths.some(pattern=>!validateRule(pattern) && matchGlob(file,pattern)));
-    }
-    if (files.length) ranked = ranked.filter(item=>item.matched);
     if (project || files.length) ranked.sort((a,b)=>Number(b.doc.kind==='contract')-Number(a.doc.kind==='contract') || b.score-a.score);
   }
   if (!legacy) ranked.sort((a,b)=>Number(issues.has(b.id))-Number(issues.has(a.id)));

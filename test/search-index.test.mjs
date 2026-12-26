@@ -243,6 +243,8 @@ title: Alpha Only Gotcha
 projects: [orders-api]
 tags: [alpha]
 status: active
+watched_paths:
+  orders-api: ["src/**"]
 summary: Alpha retry loop must cap backoff attempts.
 ---
 
@@ -260,6 +262,8 @@ Handle alpha failures with a bounded retry count.
   const res = searchNotes(db, registry, { query: 'alpha beta', kind: 'gotcha', limit: 1 });
   assert.equal(res.results.length, 1);
   assert.equal(res.results[0].uri, 'kb://gotchas/alpha-only');
+  const scoped = searchNotes(db, registry, { query: 'alpha beta', files: ['src/a.js'], limit: 1 });
+  assert.equal(scoped.results[0]?.uri, 'kb://gotchas/alpha-only');
 });
 
 test('routeContext returns L0 catalog + top-3 pointers and readNote supports card, capsule, and Cyrillic section', (t) => {
