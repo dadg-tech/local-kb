@@ -1,3 +1,5 @@
+import {warnings} from './context.mjs';
+import {matchGlob} from './path-v1.mjs';
 import path from 'node:path';
 import { enforceBudget, estimateTokens, packPointers } from './budget.mjs';
 import { buildRepoHeadsMap, computeFreshness } from './drift.mjs';
@@ -222,7 +224,7 @@ export function searchNotes(
     tags = [],
     limit = 10,
     max_tokens = 600,
-    vectorScorer = null,
+    files = [], legacy = false, vectorScorer = null,
     repoHeads: providedRepoHeads = null,
   } = {}
 ) {
@@ -320,6 +322,15 @@ export function searchNotes(
     }
   }
 
+  const issues = legacy ? new Map() : warnings(db, repoHeads);
+  if (!legacy) {
+    for (const item of ranked) {
+      const paths = Object.entries(item.doc.watched_paths).filter(([p])=>!project || p === project).flatMap(([,v])=>v);
+      item.matched = files.some(file => paths.some(pattern=>matchGlob(file,pattern)));
+    }
+    if (files.length) ranked = ranked.filter(item=>item.matched);
+    if (project || files.length) ranked.sort((a,b)=>Number(b.doc.kind==='contract')-Number(a.doc.kind==='contract') || b.score-a.score);
+  }
   const sliced = ranked.slice(0, Math.max(1, limit));
   const pointers = sliced.map(({ doc, score }) => {
     const fresh = computeFreshness(doc, repoHeads);
@@ -334,6 +345,17 @@ export function searchNotes(
       freshness: fresh.label,
     };
     if (doc.cue) pointer.cue = doc.cue;
+    if (!legacy) {
+      const warning = issues.get(doc.id) || (doc.status !== 'active' ? doc.status : ['drifted','missing_repo'].includes(fresh.status) ? fresh.status : '');
+      pointer.reason = files.length ? 'watched path' : project ? 'project' : 'query';
+      pointer.source = doc.rel_path;
+      pointer.status = warning || fresh.status;
+      if (warning) {
+        pointer.gist = '[review required] ' + warning;
+        pointer.title = 'Historical reference';
+        delete pointer.cue;
+      }
+    }
     return pointer;
   });
 
@@ -361,6 +383,7 @@ export function searchNotes(
 
 export function routeContext(db, registry, { query = '', project = '', max_tokens = 450 } = {}) {
   const repoHeads = buildRepoHeadsMap(registry);
+  const issues = warnings(db,repoHeads);
   const effectiveProject = String(project || '').trim();
   const hasProjectFilter = effectiveProject.length > 0;
   const wantProject = effectiveProject.toLowerCase();
@@ -394,7 +417,7 @@ export function routeContext(db, registry, { query = '', project = '', max_token
       name: proj.name,
       cbm_project: proj.cbm_project || '',
       root_path: proj.root_path || '',
-      summary: proj.summary || (pdoc ? pdoc.summary : ''),
+      summary: pdoc && (issues.has(pdoc.id) || /^(drifted|missing)/.test(freshness)) ? '[review required]' : proj.summary || (pdoc ? pdoc.summary : ''),
       freshness,
       uri: pdoc ? `kb://${pdoc.id}` : null,
     });
@@ -432,6 +455,7 @@ export function routeContext(db, registry, { query = '', project = '', max_token
         }
       }
       const fresh = computeFreshness(doc, repoHeads);
+      if (issues.has(doc.id) || ['drifted','missing_repo'].includes(fresh.status)) continue;
       lessonCandidates.push({
         uri: `kb://${doc.id}`,
         kind: 'gotcha',

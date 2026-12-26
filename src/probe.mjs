@@ -191,6 +191,7 @@ function evaluateTaskResult(task, raw) {
     found_uris: uris,
     matched_uris: matchedUris,
     missed_uris: missedUris,
+    recall_at_5: expectedUris.length ? expectedUris.filter(u=>uris.slice(0,5).includes(u)).length / expectedUris.length : null,
     recall: round(recall),
     reciprocal_rank: round(reciprocalRank),
     expected_cues: expectedCues,
@@ -314,6 +315,8 @@ export function runProbe(spec, { vaultDir = '', cacheDir = '', db, registry } = 
   return {
     name: probeName,
     tasks_total: tasks.length,
+    outcomes: spec.outcomes ?? [],
+    regressions: (spec.outcomes ?? []).filter(pair=>pair.without?.passed === true && pair.with?.passed === false),
     variants,
     recommendation: {
       winner: winner ? winner.name : null,

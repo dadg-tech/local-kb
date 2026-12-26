@@ -1,3 +1,4 @@
+import {importEvidence} from './context.mjs';
 import { reviewNote } from './reconcile.mjs';
 import { compareRules } from './path-v1.mjs';
 import { matchGlob } from './drift.mjs';
@@ -195,6 +196,16 @@ export async function runCli(argv, io = {}) {
     cbmCacheDir: typeof flags['cbm-cache'] === 'string' ? flags['cbm-cache'] : undefined,
   });
 
+  if (cmd === 'import-report') {
+    const db = openIndex(paths.cacheDir);
+    try {
+      if (fs.statSync(positionals[1]).size > 1048576) throw new Error('Report too large');
+      const count = importEvidence(db,loadRegistry(paths.vaultDir),JSON.parse(fs.readFileSync(positionals[1],'utf8')));
+      writeOut(JSON.stringify({count}));
+      return 0;
+    } finally { db.close(); }
+  }
+
   if (cmd === 'reconcile' || cmd === 'verify') {
     try {
       const result = reviewNote(paths, positionals[1], flags, cmd === 'verify');
@@ -278,7 +289,8 @@ export async function runCli(argv, io = {}) {
         tags: typeof flags.tags === 'string' ? flags.tags.split(',').map((s) => s.trim()).filter(Boolean) : [],
         limit,
         max_tokens: flags['max-tokens'] ? Number(flags['max-tokens']) : 600,
-        vectorScorer,
+        files: typeof flags.files === 'string' ? flags.files.split(',') : [],
+        legacy: Boolean(flags.legacy), vectorScorer,
       });
       writeOut(flags.json ? JSON.stringify(res, null, 2) : res.text);
       return 0;
