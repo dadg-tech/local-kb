@@ -12,7 +12,7 @@ function hash(text) {
   return createHash('sha256').update(text).digest('hex');
 }
 
-function pin(raw, pins, project) {
+export function pin(raw, pins, project) {
   const newline = raw.includes('\r\n') ? '\r\n' : '\n';
   const header = raw.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
   if (!header) throw new Error('Missing frontmatter');

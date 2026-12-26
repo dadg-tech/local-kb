@@ -1,3 +1,5 @@
+import {proposal} from './review.mjs';
+import {record,metrics} from './metrics.mjs';
 import {importEvidence} from './context.mjs';
 import { reviewNote } from './reconcile.mjs';
 import { compareRules } from './path-v1.mjs';
@@ -68,7 +70,7 @@ const VALUE_FLAGS = new Set([
   'max-tokens',
   'section',
   'format',
-  'slug',
+  'artifact', 'files', 'since-ms', 'slug',
   'name',
   'title',
   'summary',
@@ -196,6 +198,16 @@ export async function runCli(argv, io = {}) {
     cbmCacheDir: typeof flags['cbm-cache'] === 'string' ? flags['cbm-cache'] : undefined,
   });
 
+  if (cmd === 'proposal') {
+    if (fs.statSync(positionals[1]).size>1048576) throw new Error('Proposal too large');
+    writeOut(JSON.stringify(proposal(paths,JSON.parse(fs.readFileSync(positionals[1],'utf8')),flags.apply===true)));
+    return 0;
+  }
+  if (cmd === 'metrics') {
+    const db=openIndex(paths.cacheDir);
+    try {writeOut(JSON.stringify(metrics(db,Number(flags['since-ms']||0),flags.clear===true)));return 0;}
+    finally {db.close();}
+  }
   if (cmd === 'import-report') {
     const db = openIndex(paths.cacheDir);
     try {
@@ -292,6 +304,12 @@ export async function runCli(argv, io = {}) {
         files: typeof flags.files === 'string' ? flags.files.split(',') : [],
         legacy: Boolean(flags.legacy), vectorScorer,
       });
+      record(db,res.results.length?'search':'empty');
+      if (flags.artifact) {
+        const {head,hash,diff}=reviewNote(paths,flags.artifact,{project:flags.project,diff:true},false);
+        writeOut(JSON.stringify({schema:'answer/v1',uri:flags.artifact,head,hash,diff,project:flags.project,limit:Number(flags['max-tokens']||600),text:res.text}));
+        return 0;
+      }
       writeOut(flags.json ? JSON.stringify(res, null, 2) : res.text);
       return 0;
     } finally {
@@ -315,6 +333,7 @@ export async function runCli(argv, io = {}) {
         format: typeof flags.format === 'string' ? flags.format : 'card',
         max_tokens: flags['max-tokens'] ? Number(flags['max-tokens']) : 1200,
       });
+      record(db,res.found?'read':'empty',uri);
       writeOut(flags.json ? JSON.stringify(res, null, 2) : res.text);
       return res.found ? 0 : 1;
     } finally {

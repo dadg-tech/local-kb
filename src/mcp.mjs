@@ -1,3 +1,4 @@
+import {record} from './metrics.mjs';
 import { captureNote } from './capture.mjs';
 import { getPaths } from './config.mjs';
 import { ensureFreshIndex, openIndex, syncIndex } from './index.mjs';
@@ -147,6 +148,7 @@ async function executeTool(name, args = {}, ctx) {
       if (args.hybrid !== true) {
         const lexRes = searchNotes(db, registry, baseOpts);
         if (args.hybrid === false || !vectorsAvailable || (lexRes.results?.length || 0) >= 2) {
+          record(db,lexRes.results.length?"search":"empty");
           return { isError: false, text: lexRes.text, data: lexRes };
         }
       }
@@ -164,6 +166,7 @@ async function executeTool(name, args = {}, ctx) {
         }
       }
       const res = searchNotes(db, registry, { ...baseOpts, vectorScorer });
+      record(db,res.results.length?"search":"empty");
       return { isError: false, text: res.text, data: res };
     } finally {
       db.close();
@@ -184,6 +187,7 @@ async function executeTool(name, args = {}, ctx) {
         format: args.format || 'card',
         max_tokens: args.max_tokens || 1200,
       });
+      record(db,res.found?"read":"empty",args.uri);
       return { isError: !res.found, text: res.text, data: res };
     } finally {
       db.close();
