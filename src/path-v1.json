@@ -1,6 +1,6 @@
 {
   "schema": "path-rules/v1",
-  "sha256": "f6818bbea5ca602d038aadc186779e9c410ce98ce715e09638687c39366d3bd8",
+  "sha256": "73de2802c3546de5d6a04e503f8d7dd675c95fb3e6833be1055b68020e9fe4ef",
   "cases": [
     {
       "pattern": "src/**/*.{ts,js}",

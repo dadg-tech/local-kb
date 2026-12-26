@@ -129,8 +129,15 @@ function tokenize(pattern) {
       }
       let body = pattern.slice(i + 1, close);
       if (body.startsWith('!')) body = `^${body.slice(1)}`;
-      const source = `[${body.replace(/\\/g, '\\\\')}]`;
-      push({ type: 'class', re: new RegExp(`^${source}$`) });
+      const negative = body.startsWith('^');
+      const ranges = [];
+      for (let j = Number(negative); j < body.length; j++) {
+        const first = body[j];
+        const last = body[j+1] === '-' && j+2 < body.length ? body[j+=2] : first;
+        if (first > last) throw new Error('Invalid range');
+        ranges.push([first,last]);
+      }
+      push({ type: 'class', negative, ranges });
       i = close + 1;
       continue;
     }
@@ -159,7 +166,8 @@ function tokensToRegExpSource(tokens) {
         source += '[^/]';
         break;
       case 'class':
-        source += token.re.source.slice(1, -1);
+        source += '(?!/)[' + (token.negative ? '^' : '') + token.ranges.map(range =>
+          range.map(c => '\\u' + c.charCodeAt(0).toString(16).padStart(4,'0')).join('-')).join('') + ']';
         break;
       default:
         source += escapeRegex(token.value);
@@ -213,7 +221,7 @@ function matchSingleTokens(tokens, file) {
         }
         break;
       case 'class':
-        if (s < file.length && token.re.test(file[s])) {
+        if (s < file.length && file[s] !== '/' && token.ranges.some(([a,b]) => a <= file[s] && file[s] <= b) !== token.negative) {
           stack.push(p + 1, s + 1);
         }
         break;
@@ -258,7 +266,7 @@ export function matchGlob(filePath, pattern) {
   const variants = expandBraces(pat);
 
   // Patterns without a slash match the basename at any depth, like .gitignore.
-  if (!pat.includes('/')) {
+  if (!pat.includes('/') && !/^[\\/]/.test(String(pattern).trim())) {
     const base = path.posix.basename(file);
     return variants.some((variant) => matchSingle(file, variant) || matchSingle(base, variant));
   }
